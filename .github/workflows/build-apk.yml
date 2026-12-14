@@ -1,0 +1,83 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
+      - name: কনটেন্ট যাচাই (হরফ, শব্দ, পাঠ)
+        run: node tools/check_data.js
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret নেই — স্থায়ী চাবি ছাড়া রিলিজ বানানো হবে না (নইলে আপডেট ইনস্টল হবে না)"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Rename APK and show signing certificate
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk arabi-shikkha.apk
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs arabi-shikkha.apk | grep -i "SHA-256"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: arabi-shikkha-apk
+          path: arabi-shikkha.apk
+
+      - name: Read version
+        id: ver
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          cp arabi-shikkha.apk "arabi-shikkha-v$V.apk"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.name }}
+        run: |
+          NOTES="আরবি শিক্ষা v$V — commit ${GITHUB_SHA::7} থেকে তৈরি।
+          নিচের APK ফাইলটা ডাউনলোড করে ফোনে ইনস্টল করুন (Android 8 বা নতুন)।
+          ইন্টারনেট লাগে না। উচ্চারণ শোনার জন্য ফোনের Google Text-to-Speech-এ আরবি ও বাংলা ভয়েস থাকা দরকার।"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" "arabi-shikkha-v$V.apk" --clobber
+            gh release edit "v$V" --notes "$NOTES"
+          else
+            gh release create "v$V" "arabi-shikkha-v$V.apk" --title "আরবি শিক্ষা v$V" --notes "$NOTES"
+          fi
