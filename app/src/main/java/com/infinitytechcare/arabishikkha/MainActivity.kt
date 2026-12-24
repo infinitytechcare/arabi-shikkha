@@ -2,7 +2,11 @@ package com.infinitytechcare.arabishikkha
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.graphics.Color
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -122,6 +126,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return false
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.evaluateJavascript("window.onResumeApp && window.onResumeApp()", null)
+    }
+
     override fun onPause() {
         tts?.stop()
         super.onPause()
@@ -197,6 +206,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     } catch (e: ActivityNotFoundException) {
                     }
                 }
+            }
+        }
+
+        /** ফোন ডার্ক মোডে আছে কি না */
+        @JavascriptInterface
+        fun isNight(): Boolean =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+        /** প্রতিদিনের রিমাইন্ডার চালু/বন্ধ ও সময় */
+        @JavascriptInterface
+        fun setReminder(on: Boolean, hour: Int, minute: Int) {
+            Reminder.save(this@MainActivity, on, hour, minute)
+            Reminder.schedule(this@MainActivity)
+            if (on && Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7) }
             }
         }
 

@@ -23,6 +23,29 @@ jobs:
       - name: কনটেন্ট যাচাই (হরফ, শব্দ, পাঠ)
         run: node tools/check_data.js
 
+      # সূরার আয়াতগুলোর আসল তিলাওয়াত APK-র ভেতরে রাখি, যাতে অফলাইনে শোনা যায়।
+      # শেখার জন্য প্রথমে শায়খ হুসারীর "মুআল্লিম" (শিক্ষক) তিলাওয়াত চেষ্টা করি।
+      - name: Download Quran recitation (everyayah.com)
+        run: |
+          OUT=app/src/main/assets/audio
+          mkdir -p "$OUT"
+          FILES="001001 001002 001003 001004 001005 001006 001007 112001 112002 112003 112004 108001 108002 108003 103001 103002 103003"
+          for R in Husary_Muallim_128kbps Minshawy_Teacher_128kbps Alafasy_128kbps Alafasy_64kbps; do
+            rm -rf /tmp/aud && mkdir -p /tmp/aud && ok=1
+            for f in $FILES; do
+              if ! curl -fsSL --retry 3 --max-time 60 -o "/tmp/aud/$f.mp3" "https://everyayah.com/data/$R/$f.mp3"; then ok=0; break; fi
+              if ! file "/tmp/aud/$f.mp3" | grep -qiE 'audio|MPEG|ID3'; then ok=0; break; fi
+            done
+            if [ "$ok" = 1 ]; then
+              cp /tmp/aud/*.mp3 "$OUT/"
+              echo "$R" > "$OUT/reciter.txt"
+              echo "তিলাওয়াত যোগ হলো: $R"
+              break
+            fi
+            echo "::warning::$R পাওয়া গেল না, পরেরটা চেষ্টা করছি"
+          done
+          ls -la "$OUT"
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -74,7 +97,7 @@ jobs:
         run: |
           NOTES="আরবি শিক্ষা v$V — commit ${GITHUB_SHA::7} থেকে তৈরি।
           নিচের APK ফাইলটা ডাউনলোড করে ফোনে ইনস্টল করুন (Android 8 বা নতুন)।
-          ইন্টারনেট লাগে না। উচ্চারণ শোনার জন্য ফোনের Google Text-to-Speech-এ আরবি ও বাংলা ভয়েস থাকা দরকার।"
+          ইন্টারনেট লাগে না। সূরার আয়াত আসল ক্বারীর তিলাওয়াতে বাজে। শব্দের উচ্চারণ শোনার জন্য ফোনের Google Text-to-Speech-এ আরবি ও বাংলা ভয়েস থাকা দরকার।"
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" "arabi-shikkha-v$V.apk" --clobber
             gh release edit "v$V" --notes "$NOTES"

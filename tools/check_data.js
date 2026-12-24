@@ -19,7 +19,12 @@ D.units.forEach((u) => {
     if (u.kind === 'number' && !it.num) err(`${u.id}[${i}] অঙ্ক নেই`);
     if (u.kind === 'letter' && !(it.word && it.word.ar && it.say)) err(`${u.id}[${i}] উদাহরণ/উচ্চারণ নেই`);
     if (it.ex && !(it.ex.ar && it.ex.bn)) err(`${u.id}[${i}] উদাহরণ অসম্পূর্ণ`);
+    if (u.kind === 'dialog' && !(u.people && u.people[it.who])) err(`${u.id}[${i}] বক্তা নেই`);
   });
+  if (u.kind === 'surah') {
+    if (!u.ayat || !u.ayat.length) err(u.id + ': আয়াত নেই');
+    else u.ayat.forEach((a, j) => { if (!(a[0] && a[1] && /^\d{6}$/.test(a[2]))) err(`${u.id} আয়াত ${j + 1} অসম্পূর্ণ`); });
+  }
 });
 const n = D.units.reduce((s, u) => s + u.items.length, 0);
 if (bad) { console.error(bad + 'টি সমস্যা'); process.exit(1); }
